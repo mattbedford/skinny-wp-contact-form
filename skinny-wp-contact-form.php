@@ -1,0 +1,31 @@
+<?php
+/**
+ * Plugin Name: Skinny WP Contact Form
+ * Plugin URI: https://github.com/mattbedford/skinny-wp-contact-form
+ * Description: Lean contact form with Brevo SMTP integration and optional reCAPTCHA
+ * Version: 1.0.0
+ * Author: Matt Bedford
+ * License: GPL-2.0+
+ * Text Domain: skinny-contact-form
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+define( 'SKINNY_CF_VERSION', '1.0.0' );
+define( 'SKINNY_CF_PATH', plugin_dir_path( __FILE__ ) );
+define( 'SKINNY_CF_URL', plugin_dir_url( __FILE__ ) );
+
+require_once SKINNY_CF_PATH . 'vendor/autoload.php';
+
+use SkinnyContactForm\Admin\SettingsPage;
+use SkinnyContactForm\Form\ContactForm;
+
+// Initialize admin settings
+if ( is_admin() ) {
+    new SettingsPage();
+}
+
+// Initialize contact form shortcode
+new ContactForm();

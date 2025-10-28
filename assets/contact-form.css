@@ -1,0 +1,97 @@
+.skinny-contact-form-wrapper {
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+.skinny-contact-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.skinny-cf-field {
+    display: flex;
+    flex-direction: column;
+}
+
+.skinny-cf-field label {
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.skinny-cf-field input[type="text"],
+.skinny-cf-field input[type="email"],
+.skinny-cf-field textarea {
+    padding: 0.75rem;
+    border: 1px solid #d9d9d9;
+    border-radius: 4px;
+    font-size: 1rem;
+    font-family: inherit;
+    transition: border-color 0.2s;
+}
+
+.skinny-cf-field input[type="text"]:focus,
+.skinny-cf-field input[type="email"]:focus,
+.skinny-cf-field textarea:focus {
+    outline: none;
+    border-color: #ff6633;
+}
+
+.skinny-cf-field textarea {
+    resize: vertical;
+    min-height: 120px;
+}
+
+.skinny-cf-submit {
+    padding: 0.875rem 2rem;
+    background-color: #ff6633;
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.skinny-cf-submit:hover {
+    background-color: #313131;
+}
+
+.skinny-cf-submit:disabled {
+    background-color: #d9d9d9;
+    color: #454545;
+    cursor: not-allowed;
+}
+
+.skinny-cf-message {
+    padding: 1rem;
+    border-radius: 4px;
+    margin-top: 1rem;
+    font-size: 0.95rem;
+}
+
+.skinny-cf-message.success {
+    background-color: #ebebeb;
+    color: #0d0d0d;
+    border: 1px solid #d9d9d9;
+}
+
+.skinny-cf-message.error {
+    background-color: #ebebeb;
+    color: #0d0d0d;
+    border: 1px solid #ff6633;
+}
+
+/* reCAPTCHA container */
+.g-recaptcha {
+    margin-top: 0.5rem;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .skinny-contact-form-wrapper {
+        padding: 0 1rem;
+    }
+}
