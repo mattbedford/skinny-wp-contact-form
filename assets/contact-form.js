@@ -18,8 +18,7 @@ jQuery(document).ready(function($) {
             name: $form.find('[name="name"]').val(),
             email: $form.find('[name="email"]').val(),
             message: $form.find('[name="message"]').val(),
-            to: $form.data('to'),
-            subject: $form.data('subject')
+            form: $form.data('form')
         };
 
         // Add reCAPTCHA response if present

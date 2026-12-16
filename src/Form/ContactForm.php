@@ -6,6 +6,8 @@ use SkinnyContactForm\Mail\BrevoMailer;
 
 class ContactForm {
 
+    private const FORMS_OPTION = 'skinny_cf_forms';
+
     private $mailer;
 
     public function __construct() {
@@ -33,7 +35,7 @@ class ContactForm {
 
         wp_enqueue_script(
             'skinny-cf-script',
-            SKINNY_CF_URL . 'assets/js/contact-form.js',
+            SKINNY_CF_URL . 'assets/contact-form.js',
             [ 'jquery' ],
             SKINNY_CF_VERSION,
             true
@@ -46,7 +48,7 @@ class ContactForm {
 
         wp_enqueue_style(
             'skinny-cf-style',
-            SKINNY_CF_URL . 'assets/css/contact-form.css',
+            SKINNY_CF_URL . 'assets/contact-form.css',
             [],
             SKINNY_CF_VERSION
         );
@@ -65,7 +67,7 @@ class ContactForm {
         ob_start();
         ?>
         <div class="skinny-contact-form-wrapper">
-            <form class="skinny-contact-form" data-to="<?php echo esc_attr( $atts['to'] ); ?>" data-subject="<?php echo esc_attr( $atts['subject'] ); ?>">
+            <form class="skinny-contact-form" data-form="<?php echo esc_attr( $this->register_form( $atts['to'], $atts['subject'] ) ); ?>">
 
                 <div class="skinny-cf-field">
                     <label for="skinny-cf-name">Nome *</label>
@@ -100,6 +102,25 @@ class ContactForm {
         return ob_get_clean();
     }
 
+    /**
+     * Remembers who a form sends to, and returns the key the form is known by.
+     *
+     * The browser only ever sees and sends back the key. It must never choose the
+     * recipient itself, or anyone could use the form to send email to anyone.
+     */
+    private function register_form( string $to, string $subject ): string
+    {
+        $key   = substr( wp_hash( $to . '|' . $subject ), 0, 20 );
+        $forms = (array) get_option( self::FORMS_OPTION, [] );
+
+        if ( ! isset( $forms[ $key ] ) ) {
+            $forms[ $key ] = [ 'to' => $to, 'subject' => $subject ];
+            update_option( self::FORMS_OPTION, $forms, false );
+        }
+
+        return $key;
+    }
+
     public function handle_submission() {
         // Verify nonce
         if ( ! check_ajax_referer( 'skinny_cf_nonce', 'nonce', false ) ) {
@@ -110,8 +131,17 @@ class ContactForm {
         $name = sanitize_text_field( $_POST['name'] ?? '' );
         $email = sanitize_email( $_POST['email'] ?? '' );
         $message = sanitize_textarea_field( $_POST['message'] ?? '' );
-        $to = sanitize_email( $_POST['to'] ?? get_option( 'admin_email' ) );
-        $subject = sanitize_text_field( $_POST['subject'] ?? 'New Contact Form Submission' );
+
+        // The recipient comes from the form's own settings, never from the request
+        $key = sanitize_key( $_POST['form'] ?? '' );
+        $forms = (array) get_option( self::FORMS_OPTION, [] );
+
+        if ( ! isset( $forms[ $key ] ) ) {
+            wp_send_json_error( [ 'message' => 'Modulo non valido. Ricarica la pagina e riprova.' ] );
+        }
+
+        $to = sanitize_email( $forms[ $key ]['to'] );
+        $subject = sanitize_text_field( $forms[ $key ]['subject'] );
 
         // Validate required fields
         if ( empty( $name ) || empty( $email ) || empty( $message ) ) {

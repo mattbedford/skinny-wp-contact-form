@@ -39,6 +39,15 @@ class SettingsPage {
             'skinny-contact-form',
             'skinny_cf_brevo_section'
         );
+		
+		add_settings_field(
+			'mailchimp_api_secret',
+			'Mailchimp API key',
+			[ $this, 'render_mailchimp_field' ],
+			'skinny-contact-form',
+			'skinny_cf_brevo_section',
+		
+		);
 
         add_settings_section(
             'skinny_cf_recaptcha_section',
@@ -87,6 +96,20 @@ class SettingsPage {
         <?php
     }
 
+	
+	public function render_mailchimp_field() {
+		//added post-go-live
+		$options = get_option( $this->option_name );
+        $api_key = isset( $options['mailchimp_api_secret'] ) ? $options['mailchimp_api_secret'] : '';
+        ?>
+        <input type="text"
+               name="<?php echo $this->option_name; ?>[mailchimp_api_secret]"
+               value="<?php echo esc_attr( $api_key ); ?>"
+               class="regular-text" />
+        <p class="description">API key for mailchimp</p>
+        <?php
+	}
+	
     public function render_brevo_section() {
         echo '<p>Enter your Brevo API key to enable email sending.</p>';
     }
