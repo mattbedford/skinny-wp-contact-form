@@ -4,102 +4,88 @@ namespace SkinnyContactForm\Form;
 
 use SkinnyContactForm\Mail\BrevoMailer;
 
-class ContactForm {
-
+class ContactForm
+{
     private const FORMS_OPTION = 'skinny_cf_forms';
+    private const MAX_NAME = 100;
+    private const MAX_MESSAGE = 5000;
 
-    private $mailer;
+    private BrevoMailer $mailer;
+    private SpamGuard $guard;
 
-    public function __construct() {
+    public function __construct()
+    {
         $this->mailer = new BrevoMailer();
+        $this->guard = new SpamGuard();
 
         add_shortcode( 'skinny_contact_form', [ $this, 'render_form' ] );
-        add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_scripts' ] );
-        add_action( 'wp_ajax_skinny_cf_submit', [ $this, 'handle_submission' ] );
-        add_action( 'wp_ajax_nopriv_skinny_cf_submit', [ $this, 'handle_submission' ] );
-    }
+        add_action( 'wp_enqueue_scripts', [ $this, 'register_assets' ] );
 
-    public function enqueue_scripts() {
-        $options = get_option( 'skinny_cf_options' );
-        $recaptcha_enabled = isset( $options['recaptcha_enabled'] ) && $options['recaptcha_enabled'];
-
-        if ( $recaptcha_enabled && ! empty( $options['recaptcha_site_key'] ) ) {
-            wp_enqueue_script(
-                'google-recaptcha',
-                'https://www.google.com/recaptcha/api.js',
-                [],
-                null,
-                true
-            );
+        foreach ( [ 'wp_ajax_', 'wp_ajax_nopriv_' ] as $prefix ) {
+            add_action( $prefix . 'skinny_cf_challenge', [ $this, 'send_challenge' ] );
+            add_action( $prefix . 'skinny_cf_submit', [ $this, 'handle_submission' ] );
         }
-
-        wp_enqueue_script(
-            'skinny-cf-script',
-            SKINNY_CF_URL . 'assets/contact-form.js',
-            [ 'jquery' ],
-            SKINNY_CF_VERSION,
-            true
-        );
-
-        wp_localize_script( 'skinny-cf-script', 'skinnyCF', [
-            'ajax_url' => admin_url( 'admin-ajax.php' ),
-            'nonce' => wp_create_nonce( 'skinny_cf_nonce' )
-        ]);
-
-        wp_enqueue_style(
-            'skinny-cf-style',
-            SKINNY_CF_URL . 'assets/contact-form.css',
-            [],
-            SKINNY_CF_VERSION
-        );
     }
 
-    public function render_form( $atts ) {
-        $atts = shortcode_atts([
-            'to' => get_option( 'admin_email' ),
-            'subject' => 'New Contact Form Submission'
+    public function register_assets(): void
+    {
+        wp_register_script( 'skinny-cf-script', SKINNY_CF_URL . 'assets/contact-form.js', [], SKINNY_CF_VERSION, true );
+        wp_localize_script( 'skinny-cf-script', 'skinnyCF', [ 'ajax_url' => admin_url( 'admin-ajax.php' ) ] );
+        wp_register_style( 'skinny-cf-style', SKINNY_CF_URL . 'assets/contact-form.css', [], SKINNY_CF_VERSION );
+
+        // In the head when the page is known to have a form; render_form() covers the rest.
+        if ( is_singular() && has_shortcode( (string) get_post()->post_content, 'skinny_contact_form' ) ) {
+            wp_enqueue_style( 'skinny-cf-style' );
+        }
+    }
+
+    /** @param array<string, string>|string $atts */
+    public function render_form( $atts ): string
+    {
+        $atts = shortcode_atts( [
+            'to'      => get_option( 'admin_email' ),
+            'subject' => 'Nuovo messaggio dal sito',
         ], $atts );
 
-        $options = get_option( 'skinny_cf_options' );
-        $recaptcha_enabled = isset( $options['recaptcha_enabled'] ) && $options['recaptcha_enabled'];
-        $recaptcha_site_key = isset( $options['recaptcha_site_key'] ) ? $options['recaptcha_site_key'] : '';
+        wp_enqueue_style( 'skinny-cf-style' );
+        wp_enqueue_script( 'skinny-cf-script' );
+
+        $id = wp_unique_id( 'skinny-cf-' );
 
         ob_start();
         ?>
         <div class="skinny-contact-form-wrapper">
-            <form class="skinny-contact-form" data-form="<?php echo esc_attr( $this->register_form( $atts['to'], $atts['subject'] ) ); ?>">
-
+            <form class="skinny-contact-form" method="post" data-form="<?php echo esc_attr( $this->register_form( $atts['to'], $atts['subject'] ) ); ?>">
                 <div class="skinny-cf-field">
-                    <label for="skinny-cf-name">Nome *</label>
-                    <input type="text" id="skinny-cf-name" name="name" required />
+                    <label for="<?php echo esc_attr( $id ); ?>-name">Nome *</label>
+                    <input type="text" id="<?php echo esc_attr( $id ); ?>-name" name="name" autocomplete="name" maxlength="<?php echo esc_attr( (string) self::MAX_NAME ); ?>" required />
                 </div>
 
                 <div class="skinny-cf-field">
-                    <label for="skinny-cf-email">Email *</label>
-                    <input type="email" id="skinny-cf-email" name="email" required />
+                    <label for="<?php echo esc_attr( $id ); ?>-email">Email *</label>
+                    <input type="email" id="<?php echo esc_attr( $id ); ?>-email" name="email" autocomplete="email" required />
                 </div>
 
                 <div class="skinny-cf-field">
-                    <label for="skinny-cf-message">Messaggio *</label>
-                    <textarea id="skinny-cf-message" name="message" rows="6" required></textarea>
+                    <label for="<?php echo esc_attr( $id ); ?>-message">Messaggio *</label>
+                    <textarea id="<?php echo esc_attr( $id ); ?>-message" name="message" rows="6" maxlength="<?php echo esc_attr( (string) self::MAX_MESSAGE ); ?>" required></textarea>
                 </div>
 
-                <?php if ( $recaptcha_enabled && $recaptcha_site_key ) : ?>
-                    <div class="skinny-cf-field">
-                        <div class="g-recaptcha" data-sitekey="<?php echo esc_attr( $recaptcha_site_key ); ?>"></div>
-                    </div>
-                <?php endif; ?>
+                <div class="skinny-cf-extra" aria-hidden="true">
+                    <label for="<?php echo esc_attr( $id ); ?>-extra">Lascia vuoto questo campo</label>
+                    <input type="text" id="<?php echo esc_attr( $id ); ?>-extra" name="extra" tabindex="-1" autocomplete="off" />
+                </div>
 
                 <div class="skinny-cf-field">
-                    <button type="submit" class="skinny-cf-submit">Invia Messaggio</button>
+                    <button type="submit" class="skinny-cf-submit">Invia messaggio</button>
                 </div>
 
-                <div class="skinny-cf-message" style="display: none;"></div>
-
+                <div class="skinny-cf-message" role="status"></div>
+                <noscript><p>Per usare questo modulo serve JavaScript. Puoi anche scriverci via email.</p></noscript>
             </form>
         </div>
         <?php
-        return ob_get_clean();
+        return (string) ob_get_clean();
     }
 
     /**
@@ -121,96 +107,70 @@ class ContactForm {
         return $key;
     }
 
-    public function handle_submission() {
-        // Verify nonce
-        if ( ! check_ajax_referer( 'skinny_cf_nonce', 'nonce', false ) ) {
-            wp_send_json_error( [ 'message' => 'Verifica di sicurezza fallita.' ] );
+    public function send_challenge(): void
+    {
+        nocache_headers();
+        wp_send_json_success( $this->guard->new_challenge() );
+    }
+
+    public function handle_submission(): void
+    {
+        // No nonce: the signed challenge does that job, and also works on cached pages.
+        $fields = wp_unslash( $_POST );
+        $text   = static fn ( string $name ): string => is_string( $fields[ $name ] ?? null ) ? $fields[ $name ] : '';
+
+        $name    = sanitize_text_field( $text( 'name' ) );
+        $email   = sanitize_email( $text( 'email' ) );
+        $message = sanitize_textarea_field( $text( 'message' ) );
+        $form    = get_option( self::FORMS_OPTION, [] )[ sanitize_key( $text( 'form' ) ) ] ?? null;
+
+        if ( $form === null ) {
+            $this->fail( 'Modulo non valido. Ricarica la pagina e riprova.' );
         }
 
-        // Get form data
-        $name = sanitize_text_field( $_POST['name'] ?? '' );
-        $email = sanitize_email( $_POST['email'] ?? '' );
-        $message = sanitize_textarea_field( $_POST['message'] ?? '' );
-
-        // The recipient comes from the form's own settings, never from the request
-        $key = sanitize_key( $_POST['form'] ?? '' );
-        $forms = (array) get_option( self::FORMS_OPTION, [] );
-
-        if ( ! isset( $forms[ $key ] ) ) {
-            wp_send_json_error( [ 'message' => 'Modulo non valido. Ricarica la pagina e riprova.' ] );
-        }
-
-        $to = sanitize_email( $forms[ $key ]['to'] );
-        $subject = sanitize_text_field( $forms[ $key ]['subject'] );
-
-        // Validate required fields
-        if ( empty( $name ) || empty( $email ) || empty( $message ) ) {
-            wp_send_json_error( [ 'message' => 'Si prega di compilare tutti i campi obbligatori.' ] );
+        if ( $name === '' || $text( 'email' ) === '' || $message === '' ) {
+            $this->fail( 'Compila tutti i campi obbligatori.' );
         }
 
         if ( ! is_email( $email ) ) {
-            wp_send_json_error( [ 'message' => 'Si prega di inserire un indirizzo email valido.' ] );
+            $this->fail( 'Inserisci un indirizzo email valido.' );
         }
 
-        // Verify reCAPTCHA if enabled
-        $options = get_option( 'skinny_cf_options' );
-        $recaptcha_enabled = isset( $options['recaptcha_enabled'] ) && $options['recaptcha_enabled'];
-
-        if ( $recaptcha_enabled ) {
-            $recaptcha_response = $_POST['recaptcha_response'] ?? '';
-            $recaptcha_secret = $options['recaptcha_secret_key'] ?? '';
-
-            if ( empty( $recaptcha_response ) ) {
-                wp_send_json_error( [ 'message' => 'Si prega di completare il reCAPTCHA.' ] );
-            }
-
-            $verify = wp_remote_post( 'https://www.google.com/recaptcha/api/siteverify', [
-                'body' => [
-                    'secret' => $recaptcha_secret,
-                    'response' => $recaptcha_response
-                ]
-            ]);
-
-            if ( is_wp_error( $verify ) ) {
-                wp_send_json_error( [ 'message' => 'Verifica reCAPTCHA fallita.' ] );
-            }
-
-            $verify_body = json_decode( wp_remote_retrieve_body( $verify ) );
-
-            if ( ! $verify_body->success ) {
-                wp_send_json_error( [ 'message' => 'Verifica reCAPTCHA fallita.' ] );
-            }
+        if ( mb_strlen( $name ) > self::MAX_NAME || mb_strlen( $message ) > self::MAX_MESSAGE ) {
+            $this->fail( 'Il messaggio è troppo lungo.' );
         }
 
-        // Build email content
-        $html_content = "
-            <h2>New Contact Form Submission</h2>
-            <p><strong>Name:</strong> {$name}</p>
-            <p><strong>Email:</strong> {$email}</p>
-            <p><strong>Message:</strong></p>
-            <p>" . nl2br( esc_html( $message ) ) . "</p>
-        ";
+        $refusal = $this->guard->refuse( $fields );
 
-        $text_content = "New Contact Form Submission\n\n";
-        $text_content .= "Name: {$name}\n";
-        $text_content .= "Email: {$email}\n";
-        $text_content .= "Message:\n{$message}";
+        if ( $refusal !== null ) {
+            $this->fail( $refusal );
+        }
 
-        // Send email
-        $result = $this->mailer->send(
-            $to,
-            get_bloginfo( 'name' ),
+        $sent = $this->mailer->send(
+            sanitize_email( $form['to'] ),
             $email,
             $name,
-            $subject,
-            $html_content,
-            $text_content
+            sanitize_text_field( $form['subject'] ),
+            sprintf(
+                '<p><strong>Nome:</strong> %s<br><strong>Email:</strong> %s</p><p>%s</p>',
+                esc_html( $name ),
+                esc_html( $email ),
+                nl2br( esc_html( $message ) )
+            ),
+            "Nome: {$name}\nEmail: {$email}\n\n{$message}"
         );
 
-        if ( $result['success'] ) {
-            wp_send_json_success( [ 'message' => 'Grazie! Il tuo messaggio è stato inviato.' ] );
-        } else {
-            wp_send_json_error( [ 'message' => $result['message'] ] );
+        if ( ! $sent ) {
+            $this->fail( 'Non siamo riusciti a inviare il messaggio. Riprova più tardi, oppure scrivici via email.' );
         }
+
+        $this->guard->count_message();
+        wp_send_json_success( [ 'message' => 'Grazie! Il tuo messaggio è stato inviato.' ] );
+    }
+
+    /** Sends the error to the browser and stops. */
+    private function fail( string $message ): void
+    {
+        wp_send_json_error( [ 'message' => $message ] );
     }
 }

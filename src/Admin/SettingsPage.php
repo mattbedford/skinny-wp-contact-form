@@ -49,35 +49,20 @@ class SettingsPage {
 		
 		);
 
-        add_settings_section(
-            'skinny_cf_recaptcha_section',
-            'reCAPTCHA Settings (Optional)',
-            [ $this, 'render_recaptcha_section' ],
-            'skinny-contact-form'
+        add_settings_field(
+            'sender_email',
+            'Sender address',
+            [ $this, 'render_sender_email_field' ],
+            'skinny-contact-form',
+            'skinny_cf_brevo_section'
         );
 
         add_settings_field(
-            'recaptcha_enabled',
-            'Enable reCAPTCHA',
-            [ $this, 'render_recaptcha_enabled_field' ],
+            'sender_name',
+            'Sender name',
+            [ $this, 'render_sender_name_field' ],
             'skinny-contact-form',
-            'skinny_cf_recaptcha_section'
-        );
-
-        add_settings_field(
-            'recaptcha_site_key',
-            'reCAPTCHA Site Key',
-            [ $this, 'render_recaptcha_site_key_field' ],
-            'skinny-contact-form',
-            'skinny_cf_recaptcha_section'
-        );
-
-        add_settings_field(
-            'recaptcha_secret_key',
-            'reCAPTCHA Secret Key',
-            [ $this, 'render_recaptcha_secret_key_field' ],
-            'skinny-contact-form',
-            'skinny_cf_recaptcha_section'
+            'skinny_cf_brevo_section'
         );
     }
 
@@ -126,44 +111,24 @@ class SettingsPage {
         <?php
     }
 
-    public function render_recaptcha_section() {
-        echo '<p>Optional: Add Google reCAPTCHA v2 protection to your contact form.</p>';
-    }
-
-    public function render_recaptcha_enabled_field() {
+    public function render_sender_email_field() {
         $options = get_option( $this->option_name );
-        $enabled = isset( $options['recaptcha_enabled'] ) ? $options['recaptcha_enabled'] : false;
         ?>
-        <label>
-            <input type="checkbox"
-                   name="<?php echo $this->option_name; ?>[recaptcha_enabled]"
-                   value="1"
-                <?php checked( $enabled, 1 ); ?> />
-            Enable reCAPTCHA protection
-        </label>
+        <input type="email"
+               name="<?php echo $this->option_name; ?>[sender_email]"
+               value="<?php echo esc_attr( $options['sender_email'] ?? '' ); ?>"
+               class="regular-text" />
+        <p class="description">Messages are sent from this address, so it must be a verified sender in Brevo. Replies go to the visitor.</p>
         <?php
     }
 
-    public function render_recaptcha_site_key_field() {
+    public function render_sender_name_field() {
         $options = get_option( $this->option_name );
-        $site_key = isset( $options['recaptcha_site_key'] ) ? $options['recaptcha_site_key'] : '';
         ?>
         <input type="text"
-               name="<?php echo $this->option_name; ?>[recaptcha_site_key]"
-               value="<?php echo esc_attr( $site_key ); ?>"
+               name="<?php echo $this->option_name; ?>[sender_name]"
+               value="<?php echo esc_attr( $options['sender_name'] ?? '' ); ?>"
                class="regular-text" />
-        <?php
-    }
-
-    public function render_recaptcha_secret_key_field() {
-        $options = get_option( $this->option_name );
-        $secret_key = isset( $options['recaptcha_secret_key'] ) ? $options['recaptcha_secret_key'] : '';
-        ?>
-        <input type="text"
-               name="<?php echo $this->option_name; ?>[recaptcha_secret_key]"
-               value="<?php echo esc_attr( $secret_key ); ?>"
-               class="regular-text" />
-        <p class="description">Get your keys from <a href="https://www.google.com/recaptcha/admin" target="_blank">Google reCAPTCHA</a></p>
         <?php
     }
 }

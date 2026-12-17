@@ -34,7 +34,8 @@
 .skinny-cf-field input[type="text"]:focus,
 .skinny-cf-field input[type="email"]:focus,
 .skinny-cf-field textarea:focus {
-    outline: none;
+    outline: 2px solid #ff6633;
+    outline-offset: 1px;
     border-color: #ff6633;
 }
 
@@ -59,7 +60,7 @@
     background-color: #313131;
 }
 
-.skinny-cf-submit:disabled {
+.skinny-cf-submit[aria-disabled="true"] {
     background-color: #d9d9d9;
     color: #454545;
     cursor: not-allowed;
@@ -84,9 +85,14 @@
     border: 1px solid #ff6633;
 }
 
-/* reCAPTCHA container */
-.g-recaptcha {
-    margin-top: 0.5rem;
+/* Only for bots. Moved away, not hidden: some of them skip hidden fields. */
+.skinny-cf-extra {
+    position: absolute;
+    left: -9999px;
+}
+
+.skinny-cf-message:empty {
+    display: none;
 }
 
 /* Responsive */

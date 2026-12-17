@@ -2,73 +2,51 @@
 
 namespace SkinnyContactForm\Mail;
 
-use SendinBlue\Client\Configuration;
-use SendinBlue\Client\Api\TransactionalEmailsApi;
-use SendinBlue\Client\Model\SendSmtpEmail;
 use GuzzleHttp\Client;
+use SendinBlue\Client\Api\TransactionalEmailsApi;
+use SendinBlue\Client\Configuration;
+use SendinBlue\Client\Model\SendSmtpEmail;
 
-class BrevoMailer {
-
-    private $api_key;
-    private $api_instance;
-
-    public function __construct() {
-        $options = get_option( 'skinny_cf_options' );
-        $this->api_key = isset( $options['brevo_api_key'] ) ? $options['brevo_api_key'] : '';
-
-        if ( $this->api_key ) {
-            $this->init_api();
-        }
-    }
-
-    private function init_api() {
-        $config = Configuration::getDefaultConfiguration()->setApiKey( 'api-key', $this->api_key );
-        $this->api_instance = new TransactionalEmailsApi( new Client(), $config );
-    }
-
+class BrevoMailer
+{
     /**
-     * Send email via Brevo
+     * Sends a visitor's message through Brevo.
      *
-     * @param string $to_email Recipient email
-     * @param string $to_name Recipient name
-     * @param string $from_email Sender email
-     * @param string $from_name Sender name
-     * @param string $subject Email subject
-     * @param string $html_content HTML content
-     * @param string $text_content Plain text content
-     * @return array Success status and message
+     * It goes out from the site's own address, which Brevo has verified. The
+     * visitor's address is only where replies go: mail that claims to come from
+     * someone else's domain gets rejected or lands in spam.
      */
-    public function send( $to_email, $to_name, $from_email, $from_name, $subject, $html_content, $text_content = '' ) {
+    public function send( string $to, string $visitor_email, string $visitor_name, string $subject, string $html, string $text ): bool
+    {
+        $options = (array) get_option( 'skinny_cf_options', [] );
+        $api_key = (string) ( $options['brevo_api_key'] ?? '' );
+        $sender  = (string) ( $options['sender_email'] ?? '' );
 
-        if ( empty( $this->api_key ) ) {
-            return [
-                'success' => false,
-                'message' => 'Brevo API key not configured.'
-            ];
+        if ( $api_key === '' || ! is_email( $sender ) ) {
+            error_log( 'Skinny contact form: the Brevo API key or the sender address is missing in the settings.' );
+
+            return false;
         }
 
         try {
-            $send_smtp_email = new SendSmtpEmail([
-                'subject' => $subject,
-                'sender' => [ 'name' => $from_name, 'email' => $from_email ],
-                'to' => [[ 'email' => $to_email, 'name' => $to_name ]],
-                'htmlContent' => $html_content,
-                'textContent' => $text_content ?: strip_tags( $html_content )
-            ]);
+            $config = ( new Configuration() )->setApiKey( 'api-key', $api_key );
+            $api    = new TransactionalEmailsApi( new Client( [ 'timeout' => 15 ] ), $config );
 
-            $result = $this->api_instance->sendTransacEmail( $send_smtp_email );
+            $api->sendTransacEmail( new SendSmtpEmail( [
+                'subject'     => $subject,
+                'sender'      => [ 'name' => ( $options['sender_name'] ?? '' ) ?: get_bloginfo( 'name' ), 'email' => $sender ],
+                'replyTo'     => [ 'name' => $visitor_name, 'email' => $visitor_email ],
+                'to'          => [ [ 'email' => $to, 'name' => get_bloginfo( 'name' ) ] ],
+                'htmlContent' => $html,
+                'textContent' => $text,
+            ] ) );
 
-            return [
-                'success' => true,
-                'message' => 'Email sent successfully.',
-                'message_id' => $result->getMessageId()
-            ];
+            return true;
+        } catch ( \Throwable $error ) {
+            // For the log only: Brevo's own wording means nothing to a visitor.
+            error_log( 'Skinny contact form: Brevo refused the message: ' . $error->getMessage() );
 
-        } catch ( \Exception $e ) {
-            return [
-                'success' => false,
-                'message' => 'Error sending email: ' . $e->getMessage()
-            ];
+            return false;
         }
     }
 }
