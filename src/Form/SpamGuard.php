@@ -48,7 +48,8 @@ class SpamGuard
             return 'Non siamo riusciti a verificare il messaggio. Ricarica la pagina e riprova, oppure scrivici via email.';
         }
 
-        $age = time() - (int) $challenge;
+        // Only the part before the dot: read as a whole, "1797507485.37e40" is a huge number to PHP.
+        $age = time() - (int) strtok( $challenge, '.' );
 
         if ( $age < self::MIN_SECONDS || $age > self::MAX_SECONDS ) {
             return 'Il modulo è scaduto. Ricarica la pagina e riprova.';
